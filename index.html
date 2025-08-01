@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Network Playground</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+    
+    <!-- D3.js for visualization -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
+    <!-- Chart.js for graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <style>
+        /* Custom styles for a better look and feel */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none;
+        }
+        .control-panel label {
+            @apply block text-sm font-medium text-gray-400 mb-1;
+        }
+        .control-panel select, .control-panel input[type="number"] {
+            @apply w-full bg-gray-700 border border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm;
+        }
+        .control-panel input[type="range"] {
+            @apply w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer;
+        }
+        .btn {
+            @apply px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800;
+        }
+        .btn-primary {
+            @apply bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500;
+        }
+        .btn-secondary {
+            @apply bg-gray-600 hover:bg-gray-700 focus:ring-gray-500;
+        }
+        .layer-card {
+            @apply bg-gray-800 p-3 rounded-lg border border-gray-700 transition-all duration-200;
+        }
+        .icon-btn {
+            @apply p-1 rounded-full text-gray-400 hover:bg-gray-700 hover:text-white transition-colors;
+        }
+
+        /* Dreamcore Mode Styles */
+        body.dreamcore {
+            background: linear-gradient(270deg, #ff00c1, #00ff95, #00c3ff, #ff5400);
+            background-size: 800% 800%;
+            animation: dreamcore-bg 15s ease infinite;
+        }
+        @keyframes dreamcore-bg {
+            0%{background-position:0% 50%}
+            50%{background-position:100% 50%}
+            100%{background-position:0% 50%}
+        }
+        .dreamcore .network-svg .link {
+            animation: pulse-link 2s infinite;
+        }
+        .dreamcore .network-svg .node {
+            animation: glitch-node 3s infinite;
+        }
+        @keyframes pulse-link {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        @keyframes glitch-node {
+            0%, 100% { transform: translate(0, 0); }
+            10% { transform: translate(-2px, 2px); }
+            20% { transform: translate(2px, -2px); }
+            30% { transform: translate(-2px, -2px); }
+            40% { transform: translate(2px, 2px); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white overflow-hidden h-screen">
+
+    <div class="flex h-full">
+        <!-- CONTROLS PANEL -->
+        <div id="controls-panel" class="w-1/3 max-w-sm h-full bg-gray-800/50 backdrop-blur-sm p-4 overflow-y-auto shadow-2xl control-panel flex flex-col space-y-6">
+            <div class="flex-shrink-0">
+                <h1 class="text-2xl font-bold text-white">Neural Network Playground</h1>
+                <p class="text-sm text-gray-400">Build, train, and visualize neural networks in real-time.</p>
+            </div>
+
+            <!-- Data Controls -->
+            <div class="space-y-4 p-4 bg-black/20 rounded-lg">
+                <h2 class="text-lg font-semibold border-b border-gray-700 pb-2">1. Data</h2>
+                <div>
+                    <label for="data-pattern">Data Pattern</label>
+                    <select id="data-pattern">
+                        <option value="circle">Circle</option>
+                        <option value="xor">XOR</option>
+                        <option value="spiral">Spiral</option>
+                        <option value="grid">Grid</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="noise-slider">Noise (<span id="noise-value">0.1</span>)</label>
+                    <input type="range" id="noise-slider" min="0" max="0.5" step="0.01" value="0.1">
+                </div>
+            </div>
+
+            <!-- Layers Controls -->
+            <div class="space-y-4 p-4 bg-black/20 rounded-lg flex-grow flex flex-col">
+                <h2 class="text-lg font-semibold border-b border-gray-700 pb-2">2. Network Layers</h2>
+                <div id="layers-container" class="space-y-2 flex-grow">
+                    <!-- Layer cards will be injected here -->
+                </div>
+                <div class="flex items-center space-x-2">
+                    <select id="add-layer-type" class="flex-grow">
+                        <option value="dense">Dense Layer</option>
+                        <option value="dropout">Dropout Layer</option>
+                        <option value="normalization">Normalization Layer</option>
+                    </select>
+                    <button id="add-layer-btn" class="btn btn-secondary flex-shrink-0">Add Layer</button>
+                </div>
+            </div>
+
+            <!-- Training Controls -->
+            <div class="space-y-4 p-4 bg-black/20 rounded-lg flex-shrink-0">
+                <h2 class="text-lg font-semibold border-b border-gray-700 pb-2">3. Training</h2>
+                <div>
+                    <label for="lr-slider">Learning Rate (<span id="lr-value">0.03</span>)</label>
+                    <input type="range" id="lr-slider" min="0.001" max="0.3" step="0.001" value="0.03">
+                </div>
+                <div class="flex items-center justify-between space-x-2">
+                    <div class="flex items-center space-x-2">
+                        <button id="play-pause-btn" class="btn btn-primary w-12 h-12 flex items-center justify-center text-2xl">▶️</button>
+                        <button id="step-btn" class="btn btn-secondary w-12 h-12 flex items-center justify-center text-2xl">⏯️</button>
+                    </div>
+                    <div class="text-right text-sm">
+                        <div>Epoch: <span id="epoch-counter" class="font-mono">0</span></div>
+                        <div>Loss: <span id="loss-value" class="font-mono">N/A</span></div>
+                        <div>Accuracy: <span id="accuracy-value" class="font-mono">N/A</span></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex-shrink-0">
+                <button id="dreamcore-toggle" class="w-full btn btn-secondary">Toggle Dreamcore Mode</button>
+            </div>
+        </div>
+
+        <!-- VISUALIZATION PANEL -->
+        <div class="flex-1 flex flex-col p-4 space-y-4 overflow-hidden">
+            <!-- Top Row: Network & Decision Boundary -->
+            <div class="flex-1 bg-gray-800/50 backdrop-blur-sm rounded-lg shadow-lg relative overflow-hidden">
+                <canvas id="decision-boundary-canvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+                <svg id="network-svg" class="absolute top-0 left-0 w-full h-full"></svg>
+            </div>
+
+            <!-- Bottom Row: Activations & Graphs -->
+            <div class="flex h-1/3 space-x-4">
+                <div class="w-1/3 bg-gray-800/50 backdrop-blur-sm rounded-lg shadow-lg p-3 flex flex-col">
+                    <h3 class="text-md font-semibold mb-2 flex-shrink-0">Node Activations</h3>
+                    <div class="overflow-auto flex-grow">
+                        <table id="activations-table" class="w-full text-xs text-center">
+                            <!-- Content generated by JS -->
+                        </table>
+                    </div>
+                </div>
+                <div class="w-1/3 bg-gray-800/50 backdrop-blur-sm rounded-lg shadow-lg p-3">
+                    <canvas id="loss-chart"></canvas>
+                </div>
+                <div class="w-1/3 bg-gray-800/50 backdrop-blur-sm rounded-lg shadow-lg p-3">
+                    <canvas id="accuracy-chart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+// IIFE to encapsulate the entire application logic
+(function() {
+    'use strict';
+
+    // --- STATE MANAGEMENT --- //
+    // Centralized state for the application.
+    let state = {
+        layers: [],
+        training: {
+            learningRate: 0.03,
+            noise: 0.1,
+            dataPattern: 'circle',
+            isRunning: false,
+            epoch: 0,
+            history: {
+                loss: [],
+                acc: [],
+            },
+        },
+        model: null,
+        data: {
+            trainX: null,
+            trainY: null,
+            testX: null,
+            testY: null,
+        },
+        ui: {
+            needsRedraw: true, // Flag to rebuild model and visualizations
+            isDreamcore: false,
+        }
+    };
+
+    // --- DOM ELEMENT REFERENCES --- //
+    const dom = {
+        controls: {
+            dataPattern: document.getElementById('data-pattern'),
+            noiseSlider: document.getElementById('noise-slider'),
+            noiseValue: document.getElementById('noise-value'),
+            lrSlider: document.getElementById('lr-slider'),
+            lrValue: document.getElementById('lr-value'),
+            playPauseBtn: document.getElementById('play-pause-btn'),
+            stepBtn: document.getElementById('step-btn'),
+            addLayerBtn: document.getElementById('add-layer-btn'),
+            addLayerType: document.getElementById('add-layer-type'),
+            layersContainer: document.getElementById('layers-container'),
+            dreamcoreToggle: document.getElementById('dreamcore-toggle'),
+        },
+        visuals: {
+            epochCounter: document.getElementById('epoch-counter'),
+            lossValue: document.getElementById('loss-value'),
+            accuracyValue: document.getElementById('accuracy-value'),
+            decisionBoundaryCanvas: document.getElementById('decision-boundary-canvas'),
+            networkSvg: d3.select("#network-svg"),
+            activationsTable: document.getElementById('activations-table'),
+            lossChartCtx: document.getElementById('loss-chart').getContext('2d'),
+            accuracyChartCtx: document.getElementById('accuracy-chart').getContext('2d'),
+        }
+    };
+
+    // --- VISUALIZATION GLOBALS --- //
+    let lossChart, accuracyChart;
+    const colorScale = d3.scaleOrdinal(d3.schemeCategory10);
+    const boundaryColorScale = d3.scaleLinear().domain([0, 0.5, 1]).range(['#d63031', '#f5f5f5', '#0984e3']).clamp(true);
+
+    // --- DATA GENERATION --- //
+    // Functions to generate different classification datasets.
+    
+    function generateCircleData(numSamples, noise) {
+        const points = [];
+        const radius = 5;
+        for (let i = 0; i < numSamples / 2; i++) {
+            const r = Math.random() * radius * 0.5;
+            const angle = Math.random() * 2 * Math.PI;
+            points.push({ x: r * Math.sin(angle), y: r * Math.cos(angle), label: 1 });
+        }
+        for (let i = 0; i < numSamples / 2; i++) {
+            const r = Math.random() * radius * 0.5 + radius * 0.5;
+            const angle = Math.random() * 2 * Math.PI;
+            points.push({ x: r * Math.sin(angle), y: r * Math.cos(angle), label: 0 });
+        }
+        addNoise(points, noise);
+        return points;
+    }
+
+    function generateXORData(numSamples, noise) {
+        const points = [];
+        const size = 5;
+        for(let i = 0; i < numSamples; i++) {
+            const x = d3.randomUniform(-size, size)();
+            const y = d3.randomUniform(-size, size)();
+            const label = (x * y >= 0) ? 1 : 0;
+            points.push({ x, y, label });
+        }
+        addNoise(points, noise);
+        return points;
+    }
+    
+    function generateSpiralData(numSamples, noise) {
+        const points = [];
+        const turns = 2;
+        for (let i = 0; i < numSamples / 2; i++) {
+            const angle = (i / (numSamples / 2)) * turns * 2 * Math.PI;
+            const radius = i / (numSamples / 2) * 5;
+            points.push({ x: radius * Math.sin(angle), y: radius * Math.cos(angle), label: 0 });
+        }
+        for (let i = 0; i < numSamples / 2; i++) {
+            const angle = (i / (numSamples / 2)) * turns * 2 * Math.PI + Math.PI;
+            const radius = i / (numSamples / 2) * 5;
+            points.push({ x: radius * Math.sin(angle), y: radius * Math.cos(angle), label: 1 });
+        }
+        addNoise(points, noise);
+        return points;
+    }
+
+    function generateGridData(numSamples, noise) {
+        const points = [];
+        const size = 5;
+        for(let i = 0; i < numSamples; i++) {
+            const x = d3.randomUniform(-size, size)();
+            const y = d3.randomUniform(-size, size)();
+            const label = (Math.floor(x) + Math.floor(y)) % 2 === 0 ? 1 : 0;
+            points.push({ x, y, label });
+        }
+        addNoise(points, noise);
+        return points;
+    }
+
+    function addNoise(points, noise) {
+        const noiseFn = d3.randomNormal(0, noise * 2);
+        points.forEach(p => {
+            p.x += noiseFn();
+            p.y += noiseFn();
+        });
+    }
+
+    function generateData() {
+        const numSamples = 400;
+        let points;
+        switch (state.training.dataPattern) {
+            case 'xor': points = generateXORData(numSamples, state.training.noise); break;
+            case 'spiral': points = generateSpiralData(numSamples, state.training.noise); break;
+            case 'grid': points = generateGridData(numSamples, state.training.noise); break;
+            case 'circle':
+            default:
+                points = generateCircleData(numSamples, state.training.noise);
+        }
+
+        tf.util.shuffle(points);
+
+        const [trainX, trainY, testX, testY] = tf.tidy(() => {
+            const inputs = points.map(p => [p.x, p.y]);
+            const labels = points.map(p => p.label);
+            
+            const inputTensor = tf.tensor2d(inputs);
+            const labelTensor = tf.oneHot(tf.tensor1d(labels, 'int32'), 2);
+
+            // Normalize data to be between -1 and 1
+            const xMax = inputTensor.max();
+            const xMin = inputTensor.min();
+            const normalizedInputs = inputTensor.sub(xMin).div(xMax.sub(xMin)).mul(2).sub(1);
+            
+            return [normalizedInputs, labelTensor, normalizedInputs.clone(), labelTensor.clone()];
+        });
+
+        if (state.data.trainX) {
+            tf.dispose([state.data.trainX, state.data.trainY, state.data.testX, state.data.testY]);
+        }
+        
+        state.data = { trainX, trainY, testX, testY };
+        state.ui.needsRedraw = true;
+    }
+
+    // --- TENSORFLOW.JS LOGIC --- //
+    // Functions to build, compile, and train the model.
+
+    function buildModel() {
+        if (state.model) {
+            state.model.dispose();
+        }
+
+        const model = tf.sequential();
+        
+        // Input layer is implicitly defined by the first layer's inputShape
+        model.add(tf.layers.dense({
+            units: state.layers[0].neurons,
+            activation: state.layers[0].activation,
+            inputShape: [2]
+        }));
+
+        // Hidden layers
+        for (let i = 1; i < state.layers.length - 1; i++) {
+            const layer = state.layers[i];
+            switch (layer.type) {
+                case 'dense':
+                    model.add(tf.layers.dense({ units: layer.neurons, activation: layer.activation }));
+                    break;
+                case 'dropout':
+                    model.add(tf.layers.dropout({ rate: layer.rate }));
+                    break;
+                case 'normalization':
+                    model.add(tf.layers.batchNormalization());
+                    break;
+            }
+        }
+
+        // Output layer
+        const outputLayer = state.layers[state.layers.length - 1];
+        model.add(tf.layers.dense({ units: outputLayer.neurons, activation: outputLayer.activation }));
+
+        state.model = model;
+        compileModel();
+    }
+
+    function compileModel() {
+        if (!state.model) return;
+        state.model.compile({
+            optimizer: tf.train.adam(state.training.learningRate),
+            loss: 'categoricalCrossentropy',
+            metrics: ['accuracy']
+        });
+    }
+
+    async function trainStep() {
+        if (!state.model || !state.data.trainX) return;
+        
+        const history = await state.model.fit(state.data.trainX, state.data.trainY, {
+            epochs: 1,
+            batchSize: 32,
+            validationData: [state.data.testX, state.data.testY],
+            callbacks: {
+                onEpochEnd: (epoch, logs) => {
+                    state.training.epoch++;
+                    state.training.history.loss.push(logs.loss);
+                    state.training.history.acc.push(logs.acc);
+                    updateUIMetrics(logs.loss, logs.acc);
+                }
+            }
+        });
+    }
+
+    // --- UI & VISUALIZATION --- //
+    // Functions to update the DOM and draw visualizations.
+
+    function renderLayers() {
+        dom.controls.layersContainer.innerHTML = '';
+        state.layers.forEach((layer, index) => {
+            const card = document.createElement('div');
+            card.className = 'layer-card';
+            let content = '';
+            const isHiddenLayer = index > 0 && index < state.layers.length - 1;
+
+            if (layer.type === 'dense') {
+                content = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold">${layer.name}</span>
+                        ${isHiddenLayer ? `<button data-index="${index}" class="remove-layer-btn icon-btn">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                        </button>` : ''}
+                    </div>
+                    <div class="text-xs text-gray-400">Neurons: 
+                        ${isHiddenLayer ? `<input type="number" min="1" max="20" value="${layer.neurons}" data-index="${index}" class="neuron-input w-16 bg-gray-700 rounded p-1 text-center">` : layer.neurons}
+                    </div>
+                    <div class="text-xs text-gray-400">Activation: 
+                        ${isHiddenLayer ? `
+                            <select data-index="${index}" class="activation-select w-full mt-1 bg-gray-700 rounded p-1">
+                                <option value="relu" ${layer.activation === 'relu' ? 'selected' : ''}>ReLU</option>
+                                <option value="tanh" ${layer.activation === 'tanh' ? 'selected' : ''}>Tanh</option>
+                                <option value="sigmoid" ${layer.activation === 'sigmoid' ? 'selected' : ''}>Sigmoid</option>
+                            </select>
+                        ` : layer.activation}
+                    </div>
+                `;
+            } else if (layer.type === 'dropout') {
+                 content = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold">Dropout</span>
+                        <button data-index="${index}" class="remove-layer-btn icon-btn">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                        </button>
+                    </div>
+                    <div class="text-xs text-gray-400">Rate: 
+                        <input type="range" min="0.1" max="0.9" step="0.1" value="${layer.rate}" data-index="${index}" class="dropout-rate-slider w-full">
+                        <span class="dropout-rate-value">${layer.rate}</span>
+                    </div>
+                `;
+            } else if (layer.type === 'normalization') {
+                 content = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold">Normalization</span>
+                        <button data-index="${index}" class="remove-layer-btn icon-btn">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                        </button>
+                    </div>
+                    <div class="text-xs text-gray-400">Stabilizes learning</div>
+                `;
+            }
+            card.innerHTML = content;
+            dom.controls.layersContainer.appendChild(card);
+        });
+        attachLayerEventListeners();
+    }
+
+    function updateUIMetrics(loss, acc) {
+        dom.visuals.epochCounter.textContent = state.training.epoch;
+        dom.visuals.lossValue.textContent = loss.toFixed(4);
+        dom.visuals.accuracyValue.textContent = acc.toFixed(4);
+    }
+    
+    function initCharts() {
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: {
+                    ticks: { color: '#9ca3af' },
+                    grid: { color: 'rgba(255,255,255,0.1)' }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { color: '#9ca3af' },
+                    grid: { color: 'rgba(255,255,255,0.1)' }
+                }
+            },
+            plugins: {
+                legend: { labels: { color: '#e5e7eb' } }
+            },
+            animation: { duration: 200 }
+        };
+
+        lossChart = new Chart(dom.visuals.lossChartCtx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Loss', data: [], borderColor: '#e74c3c', tension: 0.1, pointRadius: 0 }] },
+            options: { ...chartOptions, plugins: { ...chartOptions.plugins, title: { display: true, text: 'Loss vs. Epoch', color: '#e5e7eb' }}}
+        });
+
+        accuracyChart = new Chart(dom.visuals.accuracyChartCtx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Accuracy', data: [], borderColor: '#2ecc71', tension: 0.1, pointRadius: 0 }] },
+            options: { ...chartOptions, plugins: { ...chartOptions.plugins, title: { display: true, text: 'Accuracy vs. Epoch', color: '#e5e7eb' }}}
+        });
+    }
+
+    function updateCharts() {
+        const history = state.training.history;
+        const labels = Array.from({length: history.loss.length}, (_, i) => i + 1);
+        
+        lossChart.data.labels = labels;
+        lossChart.data.datasets[0].data = history.loss;
+        lossChart.update();
+
+        accuracyChart.data.labels = labels;
+        accuracyChart.data.datasets[0].data = history.acc;
+        accuracyChart.update();
+    }
+
+    function drawDecisionBoundary() {
+        if (!state.model || !state.data.trainX) return;
+
+        const canvas = dom.visuals.decisionBoundaryCanvas;
+        const ctx = canvas.getContext('2d');
+        const { width, height } = canvas.getBoundingClientRect();
+        canvas.width = width;
+        canvas.height = height;
+
+        const resolution = 40;
+        const grid = [];
+        for (let i = 0; i < width; i += resolution) {
+            for (let j = 0; j < height; j += resolution) {
+                grid.push([(i / width) * 2 - 1, (j / height) * 2 - 1]);
+            }
+        }
+        
+        tf.tidy(() => {
+            const predictions = state.model.predict(tf.tensor2d(grid)).dataSync();
+            ctx.clearRect(0, 0, width, height);
+
+            for (let i = 0; i < grid.length; i++) {
+                const x = (grid[i][0] + 1) / 2 * width;
+                const y = (grid[i][1] + 1) / 2 * height;
+                // We use the prediction for class 1 to color the boundary
+                ctx.fillStyle = boundaryColorScale(predictions[i * 2 + 1]);
+                ctx.fillRect(x - resolution/2, y - resolution/2, resolution, resolution);
+            }
+        });
+        
+        // Draw data points on top
+        const dataPoints = state.data.trainX.arraySync();
+        const labels = state.data.trainY.argMax(1).arraySync();
+        
+        dataPoints.forEach((point, i) => {
+            const px = (point[0] + 1) / 2 * width;
+            const py = (point[1] + 1) / 2 * height;
+            ctx.fillStyle = labels[i] === 0 ? '#c0392b' : '#2980b9';
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.stroke();
+        });
+    }
+    
+    function drawNetworkDiagram() {
+        const svg = dom.visuals.networkSvg;
+        const { width, height } = svg.node().getBoundingClientRect();
+        svg.selectAll("*").remove();
+
+        if (!state.model) return;
+
+        const nodePositions = [];
+        const layerWidth = width / (state.layers.length + 1);
+
+        state.layers.forEach((layer, i) => {
+            const layerNodes = [];
+            const numNodes = layer.type === 'dense' ? layer.neurons : (state.layers[i-1]?.neurons || 2);
+            const nodeSpacing = height / (numNodes + 1);
+            for (let j = 0; j < numNodes; j++) {
+                layerNodes.push({ x: (i + 1) * layerWidth, y: (j + 1) * nodeSpacing });
+            }
+            nodePositions.push(layerNodes);
+        });
+
+        const links = [];
+        const weights = state.model.getWeights().filter(w => w.rank === 2);
+        let weightIndex = 0;
+
+        // Find indices of all dense layers to correctly map weights
+        const denseLayerIndices = state.layers.map((layer, i) => layer.type === 'dense' ? i : -1).filter(i => i !== -1);
+
+        // Iterate through consecutive pairs of dense layers
+        for (let i = 0; i < denseLayerIndices.length - 1; i++) {
+            const sourceLayerIndex = denseLayerIndices[i];
+            const targetLayerIndex = denseLayerIndices[i+1];
+
+            // Ensure there is a weight matrix to process. This prevents the crash.
+            if (weights[weightIndex]) {
+                const layerWeights = weights[weightIndex].arraySync();
+                
+                const sourceNodes = nodePositions[sourceLayerIndex];
+                const targetNodes = nodePositions[targetLayerIndex];
+
+                // Check if source and target nodes are defined before accessing them
+                if (sourceNodes && targetNodes) {
+                    for (let j = 0; j < sourceNodes.length; j++) {
+                        for (let k = 0; k < targetNodes.length; k++) {
+                            // Check if the weight exists for this connection
+                            if (layerWeights[j] && layerWeights[j][k] !== undefined) {
+                                links.push({
+                                    source: sourceNodes[j],
+                                    target: targetNodes[k],
+                                    weight: layerWeights[j][k]
+                                });
+                            }
+                        }
+                    }
+                }
+                weightIndex++;
+            }
+        }
+        
+        const weightExtent = d3.extent(links, d => Math.abs(d.weight));
+        const widthScale = d3.scaleLinear().domain(weightExtent).range([0.5, 4]);
+        const colorScale = d3.scaleDiverging(t => d3.interpolateRdBu(1 - t)).domain([weightExtent[1], 0, -weightExtent[1]]);
+
+        svg.append("g").selectAll("line")
+            .data(links)
+            .join("line")
+            .attr("class", "link")
+            .attr("x1", d => d.source.x)
+            .attr("y1", d => d.source.y)
+            .attr("x2", d => d.target.x)
+            .attr("y2", d => d.target.y)
+            .attr("stroke", d => colorScale(d.weight))
+            .attr("stroke-width", d => widthScale(Math.abs(d.weight)))
+            .attr("stroke-opacity", 0.8);
+
+        svg.append("g").selectAll("g")
+            .data(nodePositions)
+            .join("g")
+            .selectAll("circle")
+            .data(d => d)
+            .join("circle")
+            .attr("class", "node")
+            .attr("cx", d => d.x)
+            .attr("cy", d => d.y)
+            .attr("r", 8)
+            .attr("fill", "#2d3436")
+            .attr("stroke", "#dfe6e9")
+            .attr("stroke-width", 2);
+    }
+    
+    async function updateActivationsTable() {
+        if (!state.model || !state.data.trainX) return;
+
+        const table = dom.visuals.activationsTable;
+        table.innerHTML = ''; // Clear previous content
+
+        const header = table.createTHead().insertRow();
+        header.innerHTML = state.layers.map((l, i) => `<th>L${i} (${l.type.slice(0,4)})</th>`).join('');
+
+        const activations = await tf.tidy(() => {
+            const randomIdx = Math.floor(Math.random() * state.data.trainX.shape[0]);
+            const sampleX = state.data.trainX.slice([randomIdx, 0], [1, 2]);
+            
+            let currentInput = sampleX;
+            const layerOutputs = [sampleX.arraySync()[0]];
+            
+            for (const layer of state.model.layers) {
+                currentInput = layer.apply(currentInput);
+                layerOutputs.push(currentInput.arraySync()[0]);
+            }
+            return layerOutputs;
+        });
+
+        const maxNeurons = Math.max(...activations.map(a => a.length));
+        const body = table.createTBody();
+
+        for (let i = 0; i < maxNeurons; i++) {
+            const row = body.insertRow();
+            for (let j = 0; j < activations.length; j++) {
+                const cell = row.insertCell();
+                const value = activations[j][i];
+                if (value !== undefined) {
+                    cell.textContent = value.toFixed(2);
+                    cell.style.backgroundColor = `rgba(46, 204, 113, ${Math.abs(value)})`;
+                    cell.style.color = Math.abs(value) > 0.5 ? 'black' : 'white';
+                }
+            }
+        }
+    }
+
+    // --- MAIN APPLICATION LOOP & EVENT HANDLING --- //
+    
+    function resetTraining() {
+        state.training.epoch = 0;
+        state.training.history = { loss: [], acc: [] };
+        updateUIMetrics(0, 0);
+        updateCharts();
+        state.ui.needsRedraw = true;
+    }
+
+    function handleParamChange() {
+        if (state.training.isRunning) {
+            togglePlayPause(); // Pause if running
+        }
+        resetTraining();
+        generateData();
+        buildModel();
+        fullRedraw();
+    }
+
+    function handleLayerChange() {
+        if (state.training.isRunning) {
+            togglePlayPause();
+        }
+        resetTraining();
+        buildModel();
+        renderLayers();
+        fullRedraw();
+    }
+
+    function fullRedraw() {
+        if (state.ui.needsRedraw) {
+            drawDecisionBoundary();
+            drawNetworkDiagram();
+            updateActivationsTable();
+            state.ui.needsRedraw = false;
+        }
+    }
+
+    async function mainLoop() {
+        if (state.training.isRunning) {
+            await trainStep();
+            updateCharts();
+            drawDecisionBoundary();
+            drawNetworkDiagram(); // Update weights
+            if (state.training.epoch % 10 === 0) { // Update activations periodically
+                await updateActivationsTable();
+            }
+        }
+        requestAnimationFrame(mainLoop);
+    }
+
+    function togglePlayPause() {
+        state.training.isRunning = !state.training.isRunning;
+        dom.controls.playPauseBtn.textContent = state.training.isRunning ? '⏸️' : '▶️';
+    }
+
+    async function handleStep() {
+        if (state.training.isRunning) {
+            togglePlayPause();
+        }
+        await trainStep();
+        updateCharts();
+        drawDecisionBoundary();
+        drawNetworkDiagram();
+        await updateActivationsTable();
+    }
+
+    function attachEventListeners() {
+        dom.controls.dataPattern.addEventListener('change', e => {
+            state.training.dataPattern = e.target.value;
+            handleParamChange();
+        });
+        dom.controls.noiseSlider.addEventListener('input', e => {
+            state.training.noise = parseFloat(e.target.value);
+            dom.controls.noiseValue.textContent = state.training.noise.toFixed(2);
+        });
+        dom.controls.noiseSlider.addEventListener('change', handleParamChange);
+
+        dom.controls.lrSlider.addEventListener('input', e => {
+            state.training.learningRate = parseFloat(e.target.value);
+            dom.controls.lrValue.textContent = state.training.learningRate.toFixed(3);
+        });
+        dom.controls.lrSlider.addEventListener('change', () => {
+            if (state.model) compileModel();
+        });
+
+        dom.controls.playPauseBtn.addEventListener('click', togglePlayPause);
+        dom.controls.stepBtn.addEventListener('click', handleStep);
+        
+        dom.controls.addLayerBtn.addEventListener('click', () => {
+            const type = dom.controls.addLayerType.value;
+            let newLayer;
+            switch(type) {
+                case 'dropout': newLayer = { type: 'dropout', rate: 0.5 }; break;
+                case 'normalization': newLayer = { type: 'normalization' }; break;
+                case 'dense':
+                default:
+                    newLayer = { type: 'dense', neurons: 10, activation: 'relu' };
+            }
+            // Insert before the output layer
+            state.layers.splice(state.layers.length - 1, 0, newLayer);
+            handleLayerChange();
+        });
+        
+        dom.controls.dreamcoreToggle.addEventListener('click', () => {
+            state.ui.isDreamcore = !state.ui.isDreamcore;
+            document.body.classList.toggle('dreamcore', state.ui.isDreamcore);
+        });
+
+        window.addEventListener('resize', () => {
+            state.ui.needsRedraw = true;
+            fullRedraw();
+        });
+    }
+
+    function attachLayerEventListeners() {
+        document.querySelectorAll('.remove-layer-btn').forEach(btn => {
+            btn.addEventListener('click', e => {
+                const index = parseInt(e.currentTarget.dataset.index);
+                state.layers.splice(index, 1);
+                handleLayerChange();
+            });
+        });
+
+        document.querySelectorAll('.neuron-input').forEach(input => {
+            input.addEventListener('change', e => {
+                const index = parseInt(e.target.dataset.index);
+                const value = parseInt(e.target.value);
+                if (value > 0 && value <= 20) {
+                    state.layers[index].neurons = value;
+                    handleLayerChange();
+                }
+            });
+        });
+        
+        document.querySelectorAll('.activation-select').forEach(select => {
+            select.addEventListener('change', e => {
+                const index = parseInt(e.target.dataset.index);
+                state.layers[index].activation = e.target.value;
+                handleLayerChange();
+            });
+        });
+
+        document.querySelectorAll('.dropout-rate-slider').forEach(slider => {
+            slider.addEventListener('input', e => {
+                const value = parseFloat(e.target.value).toFixed(1);
+                e.target.nextElementSibling.textContent = value;
+            });
+            slider.addEventListener('change', e => {
+                const index = parseInt(e.target.dataset.index);
+                state.layers[index].rate = parseFloat(e.target.value);
+                handleLayerChange();
+            });
+        });
+    }
+
+    // --- INITIALIZATION --- //
+    function init() {
+        // Set up initial network architecture
+        state.layers = [
+            { name: 'Input Layer', type: 'dense', neurons: 8, activation: 'relu' },
+            { name: 'Hidden Layer 1', type: 'dense', neurons: 6, activation: 'tanh' },
+            { name: 'Output Layer', type: 'dense', neurons: 2, activation: 'softmax' }
+        ];
+        
+        attachEventListeners();
+        initCharts();
+        renderLayers();
+        generateData();
+        buildModel();
+        fullRedraw();
+        mainLoop();
+    }
+
+    // Start the application
+    init();
+
+})();
+</script>
+
+</body>
+</html>
